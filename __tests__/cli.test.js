@@ -271,6 +271,123 @@ describe('CLI Build Command', () => {
   });
 });
 
+describe('CLI Install Commands', () => {
+  let originalArgv;
+  let originalWrite;
+  let originalExit;
+
+  let mockExecSync;
+
+  const project = (name) => ({
+    'package.json': JSON.stringify({ name }),
+    src: {
+      entrypoints: {
+        'some-file.js': 'console.log("file content here");',
+      },
+    },
+  });
+
+  const installedProjects = () =>
+    mockExecSync.mock.calls.map(([, { cwd }]) => cwd.split('/').pop()).sort();
+
+  beforeEach(() => {
+    jest.resetModules();
+
+    originalArgv = process.argv;
+    originalWrite = process.stdout.write;
+    originalExit = process.exit;
+
+    process.stdout.write = jest.fn();
+    process.exit = jest.fn();
+
+    mockExecSync = jest.fn();
+    jest.doMock('child_process', () => ({
+      ...jest.requireActual('child_process'),
+      execSync: mockExecSync,
+    }));
+    jest.doMock('webpack', () => jest.fn());
+
+    mockVol.fromNestedJSON({
+      plugins: {
+        'my-plugin': project('my-plugin'),
+        'other-plugin': project('other-plugin'),
+      },
+      themes: {
+        'my-theme': project('my-theme'),
+      },
+    });
+  });
+
+  afterEach(() => {
+    process.argv = originalArgv;
+    process.stdout.write = originalWrite;
+    process.exit = originalExit;
+
+    mockVol.reset();
+    jest.resetAllMocks();
+  });
+
+  it('installs all projects when no projects are given', () => {
+    runCommand('install');
+
+    expect(installedProjects()).toEqual(['my-plugin', 'my-theme', 'other-plugin']);
+    mockExecSync.mock.calls.forEach(([command]) => expect(command).toBe('npm install'));
+  });
+
+  it('installs only the requested project', () => {
+    runCommand('install', 'my-theme');
+
+    expect(installedProjects()).toEqual(['my-theme']);
+    expect(mockExecSync).toHaveBeenCalledWith('npm install', expect.anything());
+  });
+
+  it('installs a comma separated list of projects', () => {
+    runCommand('install', 'my-plugin,my-theme');
+
+    expect(installedProjects()).toEqual(['my-plugin', 'my-theme']);
+    mockExecSync.mock.calls.forEach(([command]) => expect(command).toBe('npm install'));
+  });
+
+  it('passes arguments after -- through to npm for listed projects', () => {
+    runCommand('install', 'my-theme', '--', '--package-lock-only');
+
+    expect(installedProjects()).toEqual(['my-theme']);
+    expect(mockExecSync).toHaveBeenCalledWith('npm install --package-lock-only', expect.anything());
+  });
+
+  it('passes arguments after -- through to npm for all projects', () => {
+    runCommand('install', '--', '--package-lock-only');
+
+    expect(installedProjects()).toEqual(['my-plugin', 'my-theme', 'other-plugin']);
+    mockExecSync.mock.calls.forEach(([command]) =>
+      expect(command).toBe('npm install --package-lock-only'),
+    );
+  });
+
+  it('runs npm ci for only the requested projects', () => {
+    runCommand('ci', 'my-plugin');
+
+    expect(installedProjects()).toEqual(['my-plugin']);
+    expect(mockExecSync).toHaveBeenCalledWith('npm ci', expect.anything());
+  });
+
+  it('reports requested projects that do not exist and installs the rest', () => {
+    runCommand('install', 'my-theme,missing-theme');
+
+    expect(process.stdout.write).toHaveBeenCalledWith(
+      expect.stringContaining('Error: Project missing-theme does not exist.'),
+    );
+    expect(installedProjects()).toEqual(['my-theme']);
+  });
+
+  it('installs nothing when none of the requested projects exist', () => {
+    runCommand('install', 'missing-theme');
+
+    expect(process.exit).toHaveBeenCalledWith(1);
+    expect(mockExecSync).not.toHaveBeenCalled();
+  });
+});
+
 async function runCommand(...args) {
   process.argv = [
     'node', // Not used but a value is required at this index in the array

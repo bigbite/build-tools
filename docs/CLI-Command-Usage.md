@@ -68,6 +68,18 @@ build-tools install --dry-run
 
 See [npm-install documentation](https://docs.npmjs.com/cli/v9/commands/npm-instal) for further information on accepted arguments.
 
+| **Positionals** | | |
+|:--|:--|:--|
+| `projects` | _optional_ | Comma separated list of projects to install, in the same format as [`build`](#individual-projects). |
+
+To install only some of the site's projects, list them after the command. Any arguments for npm go after `--`.
+
+```bash
+build-tools install my-theme
+build-tools install my-plugin,my-theme
+build-tools install my-theme -- --package-lock-only
+```
+
 ## `build-tools ci`
 
 Recursively runs the npm command `ci` within any directory compatible with `projects` used for `build`. The command does not accept any additional arguments directly by will instead pass them through to npm.
@@ -81,4 +93,10 @@ This command should not be used as a replacement for `npm-install` or `build-too
 ```bash
 build-tools ci
 build-tools ci --dry-run
+```
+
+The `ci` command accepts the same `projects` positional as [`build-tools install`](#build-tools-install).
+
+```bash
+build-tools ci my-plugin,my-theme
 ```
